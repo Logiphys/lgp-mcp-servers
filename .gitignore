@@ -38,3 +38,7 @@ Thumbs.db
 *.pem
 *.key
 *.p12
+
+# shepherd:ignore:start
+.shepherd-*
+# shepherd:ignore:end
