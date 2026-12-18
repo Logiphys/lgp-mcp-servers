@@ -20,9 +20,10 @@ func main() {
 	}))
 
 	cfg := itglue.Config{
-		APIKey:  config.MustEnv("ITGLUE_API_KEY"),
-		Region:  config.OptEnv("ITGLUE_REGION", "us"),
-		BaseURL: config.OptEnv("ITGLUE_BASE_URL", ""),
+		APIKey:            config.MustEnv("ITGLUE_API_KEY"),
+		EnableFolderReads: config.OptEnv("ITGLUE_ENABLE_FOLDER_READS", "") == "true",
+		Region:            config.OptEnv("ITGLUE_REGION", "us"),
+		BaseURL:           config.OptEnv("ITGLUE_BASE_URL", ""),
 	}
 
 	client := itglue.NewClient(cfg, logger)

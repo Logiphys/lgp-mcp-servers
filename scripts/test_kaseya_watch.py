@@ -5,6 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+import kaseya_followups as followups
 import kaseya_watch as watch
 
 
@@ -104,6 +105,47 @@ class CapabilityReviewTest(unittest.TestCase):
         report = watch.report(baseline, current, tools)
         self.assertIn("further differences", report)
         self.assertLess(len(report.encode()), 60000)
+
+
+class FollowupTest(unittest.TestCase):
+    def test_baseline_has_decision(self):
+        followups.load_tasks()
+
+    def test_approval_and_skip(self):
+        review = {"review": 11, "decision": "Skip duplicate", "tasks": []}
+        self.assertEqual(followups.approved_tasks({"a": review}, "a"), {})
+        with self.assertRaises(ValueError):
+            followups.approved_tasks({"a": review}, "b")
+        task = {"id": "folders", "title": "Folders", "scope": "List folders", "acceptance": []}
+        review["tasks"] = [task]
+        with self.assertRaises(ValueError):
+            followups.approved_tasks({"a": review}, "a")
+        task["acceptance"] = ["Deny basic role"]
+        with self.assertRaises(ValueError):
+            followups.approved_tasks({"a": review, "b": review}, "b")
+
+    @patch("kaseya_followups.subprocess.run")
+    @patch("kaseya_followups.subprocess.check_output")
+    def test_issue_reconciliation(self, listing, create):
+        review = {"review": 11, "decision": "Adopt", "tasks": [
+            {"id": key, "title": key, "scope": "Read folders", "acceptance": ["Allow tier 2", "Deny tier 1"]}
+            for key in ["existing", "new"]]}
+        tasks = followups.approved_tasks({"abc": review}, "abc")
+        listing.return_value = "<!-- lgp-kaseya-task existing -->\n"
+        followups.reconcile("owner/repo", tasks)
+        self.assertIn("--paginate", listing.call_args.args[0])
+        self.assertIn("state=all", " ".join(listing.call_args.args[0]))
+        issue = json.loads(create.call_args.kwargs["input"])
+        self.assertEqual(issue["title"], "new")
+        for part in ["#11", "Read folders", "- [ ] Allow tier 2", "- [ ] Deny tier 1"]:
+            self.assertIn(part, issue["body"])
+        listing.return_value += issue["body"].splitlines()[0] + "\n"
+        followups.reconcile("owner/repo", tasks)
+        create.assert_called_once()
+        listing.side_effect = RuntimeError("listing failed")
+        with self.assertRaises(RuntimeError):
+            followups.reconcile("owner/repo", tasks)
+        create.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,32 @@
+# Merge the tier assignments into the effective gateway config before opting in.
+name: itglue
+prefix: itglue
+type: binary
+enabled: false
+command: ./bin/itglue-mcp
+env:
+  ITGLUE_API_KEY: ""
+  ITGLUE_REGION: ""
+  ITGLUE_ENABLE_FOLDER_READS: "true"
+tiering:
+  tier2:
+    - itglue_get_contact
+    - itglue_get_password
+    - itglue_search_contacts
+    - itglue_search_passwords
+    - itglue_search_documents
+    - itglue_get_document
+    - itglue_list_document_sections
+    - itglue_get_document_section
+    - itglue_list_document_folders
+    - itglue_get_document_folder
+    - itglue_list_password_folders
+    - itglue_get_password_folder
+  tier3:
+    - itglue_create_document
+    - itglue_create_document_section
+    - itglue_delete_document
+    - itglue_delete_document_section
+    - itglue_publish_document
+    - itglue_update_document
+    - itglue_update_document_section

@@ -106,7 +106,7 @@ for backward navigation.
 
 ### Document Listing -- Root vs. Folder Documents
 - **Issue:** The documents list endpoint only returns root-level documents by default. Documents nested in folders are not included.
-- **Workaround:** Make two API calls (root + folders) and deduplicate results.
+- **Workaround** — With folder reads enabled, `all_folders=true` sends the literal `filter[document_folder_id]=null` for a single paginated query including sub-documents. A positive `filter[document_id]` overrides any folder restriction upstream, so the tool rejects that combination. The [REST reference](https://api.itglue.com/developer/) does not specify exact matching for the legacy `filter[name]`. Verify results before relying on it. Ranked content search is a separate [OAuth evaluation](https://github.com/Logiphys/lgp-mcp-servers/issues/19).
 
 ### HTML Content in Document Sections
 - **Issue:** Section content is stored as HTML, which wastes tokens when sent to LLMs.

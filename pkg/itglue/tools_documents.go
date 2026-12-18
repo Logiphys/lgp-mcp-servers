@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 
 	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -13,62 +14,47 @@ import (
 func registerDocumentReadTools(srv *server.MCPServer, client *Client, logger *slog.Logger) {
 	// ── Documents (Read) ───────────────────────────────────────────────────────
 
-	srv.AddTool(
-		mcp.NewTool("search_documents",
-			mcp.WithDescription("Search IT Glue documents within an organization. organization_id is required."),
-			mcp.WithReadOnlyHintAnnotation(true),
-			mcp.WithOpenWorldHintAnnotation(true),
-			mcp.WithNumber("organization_id",
-				mcp.Description("The organization ID to list documents for."),
-				mcp.Required(),
-			),
-			mcp.WithString("name",
-				mcp.Description("Filter by document name (exact match)."),
-			),
-			mcp.WithNumber("page_number",
-				mcp.Description("Page number to retrieve (default: 1)."),
-			),
-			mcp.WithNumber("page_size",
-				mcp.Description("Number of results per page (default: 50)."),
-			),
-		),
+	options := []mcp.ToolOption{
+		mcp.WithDescription("List documents in one organization. Defaults to the root. Results are paginated, without relevance ranking."),
+		mcp.WithReadOnlyHintAnnotation(true),
+		mcp.WithOpenWorldHintAnnotation(true),
+		mcp.WithNumber("organization_id", mcp.Required(), mcp.Min(1)),
+		mcp.WithString("name", mcp.Description("Forward the name filter to IT Glue. Exact matching depends on the provider.")),
+		mcp.WithNumber("page_number", mcp.Description("Page number (default 1).")),
+		mcp.WithNumber("page_size", mcp.Description("Results per page (default 50).")),
+	}
+	if client.enableFolderReads {
+		registerFolderTools(srv, client)
+		options = append(options,
+			mcp.WithBoolean("all_folders", mcp.Description("Include all folders and sub-documents.")),
+			mcp.WithNumber("document_folder_id", mcp.Min(0), mcp.Description("One folder ID, or 0 for root. Excludes all_folders=true.")),
+			mcp.WithNumber("document_id", mcp.Min(0), mcp.Description("Only children of this document, or 0 to exclude children. A positive ID excludes folder filters.")),
+			mcp.WithBoolean("archived", mcp.Description("True for archived, false for active. Omit for both.")),
+		)
+	}
+	srv.AddTool(mcp.NewTool("search_documents", options...),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			orgID := req.GetInt("organization_id", 0)
-			if orgID == 0 {
-				return mcputil.ErrorResult(fmt.Errorf("organization_id is required")), nil
+			orgID, err := requiredID(req, "organization_id")
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
-
-			filters := make(map[string]string)
-			if v := req.GetString("name", ""); v != "" {
-				filters["name"] = v
+			filters, err := documentFilters(req, client.enableFolderReads)
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
-			page := req.GetInt("page_number", 1)
-			pageSize := req.GetInt("page_size", 50)
-
 			path := fmt.Sprintf("/organizations/%d/relationships/documents", orgID)
-			items, meta, err := client.List(ctx, path, filters, page, pageSize)
+			items, meta, err := client.List(ctx, path, filters, req.GetInt("page_number", 1), req.GetInt("page_size", 50))
 			if err != nil {
 				logger.Error("itglue_search_documents failed", "organization_id", orgID, "error", err)
 				return mcputil.ErrorResult(err), nil
 			}
-			if len(items) == 0 {
-				return mcputil.TextResult("No results found."), nil
-			}
-			result := map[string]any{
-				"items": items,
-				"pagination": map[string]any{
-					"current_page": meta.CurrentPage,
-					"total_pages":  meta.TotalPages,
-					"total_count":  meta.TotalCount,
-				},
-			}
-			return mcputil.JSONResult(result), nil
+			return pageResult(items, meta), nil
 		},
 	)
 
 	srv.AddTool(
 		mcp.NewTool("get_document",
-			mcp.WithDescription("Get a single IT Glue document by ID within an organization. Both organization_id and id are required."),
+			mcp.WithDescription("Get a document with its ordered sections, including HTML and embedded content returned by IT Glue."),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithNumber("organization_id",
 				mcp.Description("The organization ID that owns the document."),
@@ -80,13 +66,13 @@ func registerDocumentReadTools(srv *server.MCPServer, client *Client, logger *sl
 			),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			orgID := req.GetInt("organization_id", 0)
-			if orgID == 0 {
-				return mcputil.ErrorResult(fmt.Errorf("organization_id is required")), nil
+			orgID, err := requiredID(req, "organization_id")
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
-			id := req.GetInt("id", 0)
-			if id == 0 {
-				return mcputil.ErrorResult(fmt.Errorf("id is required")), nil
+			id, err := requiredID(req, "id")
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
 
 			path := fmt.Sprintf("/organizations/%d/relationships/documents/%d", orgID, id)
@@ -390,18 +376,22 @@ func registerDocumentWriteTools(srv *server.MCPServer, client *Client, logger *s
 				mcp.Description("The document ID to publish."),
 				mcp.Required(),
 			),
+			mcp.WithNumber("organization_id", mcp.Min(1), mcp.Description("When supplied, publish only within this organization.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			docID := req.GetInt("document_id", 0)
-			if docID == 0 {
-				return mcputil.ErrorResult(fmt.Errorf("document_id is required")), nil
+			docID, err := requiredID(req, "document_id")
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
-
-			attrs := map[string]any{
-				"published": true,
+			path := fmt.Sprintf("/documents/%d/publish", docID)
+			if _, ok := req.GetArguments()["organization_id"]; ok {
+				orgID, err := requiredID(req, "organization_id")
+				if err != nil {
+					return mcputil.ErrorResult(err), nil
+				}
+				path = fmt.Sprintf("/organizations/%d/relationships", orgID) + path
 			}
-			path := fmt.Sprintf("/documents/%d", docID)
-			item, err := client.Update(ctx, path, "documents", fmt.Sprintf("%d", docID), attrs)
+			item, err := client.patch(ctx, path, nil)
 			if err != nil {
 				logger.Error("itglue_publish_document failed", "document_id", docID, "error", err)
 				return mcputil.ErrorResult(err), nil
@@ -409,4 +399,53 @@ func registerDocumentWriteTools(srv *server.MCPServer, client *Client, logger *s
 			return mcputil.JSONResult(item), nil
 		},
 	)
+}
+
+func documentFilters(req mcp.CallToolRequest, enabled bool) (map[string]string, error) {
+	args := req.GetArguments()
+	if !enabled {
+		for _, key := range []string{"all_folders", "document_folder_id", "document_id", "archived"} {
+			if _, present := args[key]; present {
+				return nil, fmt.Errorf("folder and archive filters are disabled")
+			}
+		}
+	}
+	filters := map[string]string{}
+	if name := req.GetString("name", ""); name != "" {
+		filters["name"] = name
+	}
+	for _, key := range []string{"document_folder_id", "document_id"} {
+		if _, ok := args[key]; !ok {
+			continue
+		}
+		id, err := mcputil.IntArgument(args, key, 0, 0, maxID)
+		if err != nil {
+			return nil, err
+		}
+		filters[key] = strconv.Itoa(id)
+	}
+	if raw, ok := args["archived"]; ok {
+		archived, valid := raw.(bool)
+		if !valid {
+			return nil, fmt.Errorf("archived must be a boolean")
+		}
+		filters["archived"] = strconv.FormatBool(archived)
+	}
+	if raw, ok := args["all_folders"]; ok {
+		all, valid := raw.(bool)
+		if !valid {
+			return nil, fmt.Errorf("all_folders must be a boolean")
+		}
+		if all {
+			if filters["document_folder_id"] != "" {
+				return nil, fmt.Errorf("choose either all_folders or document_folder_id")
+			}
+			filters["document_folder_id"] = "null"
+		}
+	}
+	// The API ignores the folder restriction when a parent document is supplied.
+	if id := filters["document_id"]; id != "" && id != "0" && filters["document_folder_id"] != "" {
+		return nil, fmt.Errorf("a parent document excludes folder filters")
+	}
+	return filters, nil
 }

@@ -1,0 +1,47 @@
+{
+  "a4ff99c8da754d07cb6ab9ce": {
+    "review": 11,
+    "decision": "Keep the existing domain lookup. Use REST for folder navigation and publishing. Evaluate ranked content search separately.",
+    "tasks": [
+      {
+        "id": "itglue-document-navigation",
+        "title": "IT Glue: browse document folders and filter documents across folders",
+        "scope": "Extend search_documents and add list_document_folders and get_document_folder using organization-scoped REST reads. Verify that get_document preserves the complete sections.",
+        "acceptance": [
+          "Preserve the default root query, name forwarding, empty text and pagination. Support all folders, a single folder, children of a document and archived or active records.",
+          "Verify parent filtering, recursive counts and ordered section content with synthetic data.",
+          "Gate expanded reads behind opt-in and gateway tier 2. Test basic-role denial, an allowed read and upstream denial."
+        ]
+      },
+      {
+        "id": "itglue-password-folder-metadata",
+        "title": "IT Glue: expose scoped password folder metadata at tier 2",
+        "scope": "Add list_password_folders and get_password_folder for navigation within one organization without retrieving password records.",
+        "acceptance": [
+          "Support paging, root and parent filters and the visible recursive count. Exclude password values and the direct count that can include inaccessible records.",
+          "Require opt-in and tier 2. Test allowed, denied and malformed requests."
+        ]
+      },
+      {
+        "id": "itglue-publish-action",
+        "title": "IT Glue: publish documents through the dedicated REST action",
+        "scope": "Use the documented bodyless PATCH publish action. Retain the document_id interface and support explicit organization scope.",
+        "acceptance": [
+          "Test the scoped and unscoped paths and preserve the returned document and publisher metadata.",
+          "Keep publishing at tier 3. Reject invalid scope and exercise denied writes and ambiguous failures without retry."
+        ]
+      },
+      {
+        "id": "itglue-oauth-content-search",
+        "title": "IT Glue: evaluate per-user OAuth for ranked document content search",
+        "scope": "Evaluate a separate read-only Enterprise route using the official regional IT Glue MCP and per-user OAuth. Compare ranked matches against the REST lookup. Keep the current search contract and exclude any shared-key fallback.",
+        "acceptance": [
+          "Confirm tenant eligibility, client support, IP allowlisting and the behavior of Kaseya Assist and AI Search on and off.",
+          "Test a tier 2 reader finding an allowed nested document by content. Deny tier 1 discovery and calls and exclude restricted matches, related items and counts.",
+          "Interleave users with different organization scopes. Verify expiry and revocation without fallback, lack of write access and audit attribution.",
+          "Record the adoption decision, compatibility and rollout requirements before enabling a route."
+        ]
+      }
+    ]
+  }
+}
