@@ -7,7 +7,7 @@
 
 Go monorepo for Logiphys MCP (Model Context Protocol) servers. Provides Claude with structured access to IT service management, security, backup, and documentation platforms used at [Logiphys Datensysteme GmbH](https://logiphys.de).
 
-**271 tools** across **11 MCP servers**, built as single-binary deployments. Two read tools require an explicit opt-in.
+**275 tools** across **11 MCP servers**, built as single-binary deployments. Six read tools require an explicit opt-in.
 
 ## Servers
 
@@ -16,7 +16,7 @@ Go monorepo for Logiphys MCP (Model Context Protocol) servers. Provides Claude w
 | `autotask-mcp` | [Autotask PSA](https://www.datto.com/products/autotask-psa) | 84 | Tickets, companies, contacts, projects, billing, time entries, service calls, quotes, invoices, opt-in contract service lines |
 | `autotask-contracts-mcp` | Autotask PSA | 2 | Monthly contract service and bundle quantities (read-only) |
 | `datto-rmm-mcp` | [Datto RMM](https://www.datto.com/products/rmm) | 56 | Remote monitoring & management — devices, sites, alerts, jobs, audit, variables, opt-in patch inventory |
-| `itglue-mcp` | [IT Glue](https://www.itglue.com) | 31 | IT documentation — organizations, configurations, passwords, contacts, domains, expirations |
+| `itglue-mcp` | [IT Glue](https://www.itglue.com) | 35 | IT documentation — organizations, configurations, passwords, contacts, domains, expirations |
 | `datto-edr-mcp` | [Datto EDR](https://www.datto.com/products/edr) | 21 | Endpoint detection & response — agents, alerts, rules, extensions, quarantine, isolation |
 | `datto-uc-mcp` | [Datto Unified Continuity](https://www.datto.com/products/unified-continuity) | 20 | BCDR appliances, SaaS Protection, Direct-to-Cloud backup, activity logs |
 | `rocketcyber-mcp` | [RocketCyber](https://www.rocketcyber.com) | 13 | Managed SOC — agents, events, incidents, firewalls, suppression rules |
@@ -128,6 +128,15 @@ Connects to the [IT Glue API](https://api.itglue.com/developer/). Manages IT doc
 | `ITGLUE_API_KEY` | Yes | | API key (starts with `ITG.`) |
 | `ITGLUE_REGION` | No | `us` | API region (`us` or `eu`) |
 | `ITGLUE_BASE_URL` | No | | Override API base URL |
+| `ITGLUE_ENABLE_FOLDER_READS` | No | `false` | Set to `true` for folder navigation and expanded document filters after configuring tier 2. |
+
+**Gateway rollout.** Merge the [tier assignments](config/itglue.gateway.yaml.example) into the effective server config before enabling the flag. Keep existing grants and stricter rules. The example moves document search, detail and sections to tier 2 alongside the four folder tools. This removes basic-role access to those document reads. Leave the flag off where tier 1 must retain the original search. The gateway authorizes whole tools. The backend uses the configured API key, so confirm the allowed roles may see its organization scope. Restart and check visibility and direct calls for both roles. Disable the flag before reverting tiers.
+
+**Navigation.** All four new reads require numeric `organization_id`. Use `list_document_folders` or `list_password_folders` with optional `parent_id` (omit for all, 0 for root, positive for direct children) and `page_number` / `page_size` (defaults 1 / 50). Use `get_document_folder` or `get_password_folder` with `id` for detail. Results contain folder metadata and recursive counts visible to the API credential. Password values and the unfiltered direct password count are excluded.
+
+**Documents.** With the flag enabled, `search_documents` accepts e.g. `{"organization_id":7,"all_folders":true,"archived":false}`. Use `document_folder_id` for one folder instead. Set `document_id` to 0 to exclude children or a positive parent ID alone to list its children. Omitting `archived` includes both states. The default remains a root query. [Document filters](docs/api-quirks.md#document-listing----root-vs-folder-documents) · [IT Glue REST reference](https://api.itglue.com/developer/)
+
+`get_document` returns the provider's ordered sections including HTML when present. Tier 3 `publish_document` takes `document_id` and optional `organization_id`. It calls the dedicated publish action once. The API key is the publisher. After an ambiguous failure check the document before retrying. Verify visibility, timestamp and attribution on a disposable draft before production rollout.
 
 ### datto-rmm-mcp
 
@@ -253,7 +262,7 @@ make test-cover    # Generate coverage report
 
 Requires Go 1.27.5+ and [golangci-lint](https://golangci-lint.run/).
 
-The weekly Kaseya review compares public MCP tools, releases and selected product API documentation with a reviewed inventory. Maintainers can reproduce a difference and decide which changes to adopt. [Weekly review workflow](docs/kaseya-read-pilot.md#weekly-kaseya-review) · [Nine-product comparison](docs/kaseya-mcp-comparison.md)
+The weekly Kaseya review compares public MCP tools, releases and selected product API documentation with a reviewed inventory. After review, GitHub Actions files one implementation issue per approved task. [Weekly review workflow](docs/kaseya-read-pilot.md#weekly-kaseya-review) · [Nine-product comparison](docs/kaseya-mcp-comparison.md)
 
 ## License
 

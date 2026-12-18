@@ -210,7 +210,8 @@ def report(previous, current, tools):
         "Identify the user workflow and its existing Logiphys equivalent. Evaluate direct product API support, "
         "a scoped official route, or skipping a duplicate. Record the read/write effects, role and privacy tier, "
         "compatibility and a permitted/denied test before approving an implementation.",
-        "Accept the reviewed snapshot through a separate baseline change in a pull request.", "",
+        "Record the snapshot decision and each approved task with scope and acceptance criteria in `config/kaseya-followups.json`. "
+        "Submit it with the reviewed baseline in a pull request. The workflow files one issue per approved task.", "",
     ])
 
 

@@ -67,6 +67,9 @@ def test_new_server(tmp_path, monkeypatch):
         shutil.copy(ROOT / file, file)
     for directory in ("cmd", "pkg", "scripts"):
         shutil.copytree(ROOT / directory, directory)
+    Path("config").mkdir()
+    for file in ("config/kaseya-reviewed.json", "config/kaseya-followups.json"):
+        shutil.copy(ROOT / file, file)
     slug = "sample-v2-" + secrets.token_hex(4)
     name = slug + "-mcp"
     generate(slug)
