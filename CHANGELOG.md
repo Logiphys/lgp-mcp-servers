@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Autotask `search_invoices` supports date filters and newest-first ordering. `get_invoice_file` retrieves PDF or Autotask XML exports (#12).
+- Shepherd worktree bootstrap, a Go stdio server generator, a protocol smoke test and local checks mirroring CI.
+- Shared Git version metadata in PR artifacts and release tag validation against the changelog.
 - `autotask-contracts-mcp` reports a contract's direct service and bundle quantities for each interval in a month, with dated estimates for current bundle members.
 - Autotask `search_contract_services` returns recurring contract line prices and the quantity and period price on a specified date (#3).
 - Datto RMM `list_patches` reads patch status for a device or site. Both new reads are opt-in and have a two-role gateway acceptance test.
@@ -17,6 +19,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Build the servers with Go 1.27.5 and mcp-go v1.10.0. Discover commands from their entry points.
 - autotask-mcp: create tools return the new object's ID as `itemId` in addition to `id` (#4)
 - CI jobs run on `${{ vars.CI_RUNNER || 'ubuntu-latest' }}` — the repository variable `CI_RUNNER=lgp-ci` moves CI to the self-hosted runner (Logiphys/ci-infra); the release workflow stays GitHub-hosted
 - CI: golangci-lint pinned to v2.11.4, explicit `CGO_ENABLED=1` for `-race`, job timeouts, concurrency cancel for superseded runs

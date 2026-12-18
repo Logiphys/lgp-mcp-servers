@@ -1,0 +1,1 @@
+Returns version, build, and developer information for this MCP server

@@ -1,0 +1,1 @@
+Returns pong if this process can handle tool calls. No upstream services are checked.
