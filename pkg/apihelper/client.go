@@ -92,6 +92,21 @@ func (c *Client) Patch(ctx context.Context, path string, body any) ([]byte, erro
 	return c.doWithBody(ctx, http.MethodPatch, path, body)
 }
 
+// PatchEmptyOnce sends a bodyless action without replaying it on transient failures.
+func (c *Client) PatchEmptyOnce(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, c.baseURL+path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("creating request: %w", err)
+	}
+	// A 307 or 308 would otherwise forward the action and API key.
+	transport := *c.http
+	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	once := *c
+	once.http = &transport
+	once.retries = 0
+	return once.do(req)
+}
+
 func (c *Client) Delete(ctx context.Context, path string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+path, nil)
 	if err != nil {

@@ -20,16 +20,18 @@ var regionBaseURLs = map[string]string{
 
 // Config holds IT Glue API credentials and region settings.
 type Config struct {
-	APIKey  string
-	Region  string // "us", "eu", "au"
-	BaseURL string // optional override
+	EnableFolderReads bool
+	APIKey            string
+	Region            string // "us", "eu", "au"
+	BaseURL           string // optional override
 }
 
 // Client is the IT Glue REST API client.
 type Client struct {
-	http       *apihelper.Client
-	middleware *resilience.Middleware
-	logger     *slog.Logger
+	enableFolderReads bool
+	http              *apihelper.Client
+	middleware        *resilience.Middleware
+	logger            *slog.Logger
 }
 
 // NewClient creates a new IT Glue API client.
@@ -63,9 +65,10 @@ func NewClient(cfg Config, logger *slog.Logger) *Client {
 	})
 
 	return &Client{
-		http:       httpClient,
-		middleware: mw,
-		logger:     logger,
+		enableFolderReads: cfg.EnableFolderReads,
+		http:              httpClient,
+		middleware:        mw,
+		logger:            logger,
 	}
 }
 
@@ -198,10 +201,19 @@ func (c *Client) Update(ctx context.Context, path string, resourceType string, i
 		},
 	}
 
-	result, err := c.middleware.Execute(ctx, func() (any, error) {
-		c.logger.DebugContext(ctx, "itglue update", slog.String("path", path), slog.String("type", resourceType), slog.String("id", id))
+	return c.patch(ctx, path, requestBody)
+}
 
-		body, err := c.http.Patch(ctx, path, requestBody)
+func (c *Client) patch(ctx context.Context, path string, requestBody map[string]any) (map[string]any, error) {
+	result, err := c.middleware.Execute(ctx, func() (any, error) {
+		c.logger.DebugContext(ctx, "itglue patch", slog.String("path", path))
+		var body []byte
+		var err error
+		if requestBody == nil {
+			body, err = c.http.PatchEmptyOnce(ctx, path)
+		} else {
+			body, err = c.http.Patch(ctx, path, requestBody)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("PATCH %s: %w", path, err)
 		}
