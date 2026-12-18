@@ -7,9 +7,50 @@
 - **Workaround:** Use `list` endpoint with client-side filtering instead.
 - **Status:** Persistent, not retryable.
 
-### `search_invoices` with companyID -> Inconsistent Results
-- **Issue:** Filtering invoices by `companyID` returns incomplete or inconsistent data.
-- **Workaround:** Use `search_billing_items` instead, which provides reliable company-level billing data.
+### Invoice Search and Files
+
+Call `search_invoices` with `{"newestFirst":true,"pageSize":10}` to get the ten
+latest invoices in one MCP call. This orders by `invoiceDateTime` descending,
+then by descending ID for ties. Use numeric `page` values and stop when
+`summary.hasMore` is false. This mode does not accept or return a cursor.
+
+[Autotask queries](https://www.autotask.net/help/developerhelp/content/apis/rest/API_Calls/REST_Advanced_Query_Features.htm)
+return ascending IDs. To sort globally, the tool reads all pages in the
+selected invoice date range and retains the top results plus one for
+`hasMore`. Without invoice date bounds it first tries the last 31 days,
+including future-dated invoices. If that yields too few rows to establish
+`hasMore`, it searches the full matching history. Deep pages can be expensive.
+
+By default, `search_invoices` follows the [company cursor protocol](#company-search-pagination)
+on the Invoices endpoint. Page size defaults to 25 and accepts integers from
+1 to 500. Pass `summary.nextPageUrl` as `nextPageUrl` with the same filters and
+page size until it is null. A numeric page without a cursor replays earlier
+pages. Empty results keep `items: []`, pagination metadata and the legacy
+`No invoices found` message.
+
+Combine exact `invoiceNumber` and `companyID` filters with `invoiceDateAfter`
+and `invoiceDateBefore` for `invoiceDateTime`, or `createdAfter` for
+`createDateTime`. Bounds are inclusive. Use YYYY-MM-DD or ISO 8601 timestamps.
+Dates and timestamps without offsets use UTC. A date-only upper bound
+includes the entire UTC day.
+
+A read-only check on 2026-12-18 compared three companies across multiple
+pages with the IDs selected locally from the same date range without a
+company filter. All three sets matched. The earlier report of incomplete
+company results was not reproduced with cursor pagination.
+
+Call `get_invoice_file` with `{"invoiceID":123}` for PDF or
+`{"invoiceID":123,"format":"xml"}` for the Autotask XML export.
+The JSON result contains `id`, `fileName`, `contentType`, `fileSize` (bytes)
+and `data` (base64). Decode `data` once to obtain the file.
+
+The [Invoices API](https://ww5.autotask.net/help/developerhelp/content/APIs/REST/Entities/InvoicesEntity.htm)
+provides `InvoicePDF` and `InvoiceMarkupXML` under `/Invoices/{id}/`.
+In the live check PDF returned file metadata and base64 data, while XML
+returned an `invoiceMarkup` string. The tool preserves raw markup, decodes
+HTML-escaped markup when present and supplies XML file metadata.
+Autotask describes this as its UI export and makes no guarantee of
+XRechnung or ZUGFeRD compliance.
 
 ### Pagination on Large Result Sets
 - **Issue:** Default pagination can time out or return errors on very large collections.

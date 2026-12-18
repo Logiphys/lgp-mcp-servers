@@ -62,7 +62,7 @@ var ToolCategories = map[string][]string{
 	"company_notes":      {"get_company_note", "search_company_notes", "create_company_note"},
 	"time_billing":       {"create_time_entry", "search_time_entries", "search_billing_items", "get_billing_item", "search_billing_item_approval_levels"},
 	"expenses":           {"get_expense_report", "search_expense_reports", "create_expense_report", "create_expense_item"},
-	"financial":          {"get_quote", "search_quotes", "create_quote", "get_quote_item", "search_quote_items", "create_quote_item", "update_quote_item", "delete_quote_item", "get_opportunity", "search_opportunities", "create_opportunity", "search_invoices", "search_contracts"},
+	"financial":          {"get_quote", "search_quotes", "create_quote", "get_quote_item", "search_quote_items", "create_quote_item", "update_quote_item", "delete_quote_item", "get_opportunity", "search_opportunities", "create_opportunity", "search_invoices", "get_invoice_file", "search_contracts"},
 	"resources":          {"search_resources"},
 	"configuration":      {"search_configuration_items"},
 	"service_calls":      {"search_service_calls", "get_service_call", "create_service_call", "update_service_call", "delete_service_call", "search_service_call_tickets", "create_service_call_ticket", "delete_service_call_ticket", "search_service_call_ticket_resources", "create_service_call_ticket_resource", "delete_service_call_ticket_resource"},
@@ -119,6 +119,9 @@ func RouteIntent(intent string) map[string]any {
 		{[]string{"opportunity", "create"}, "create", "create_opportunity", "Create a new opportunity"},
 		{[]string{"opportunity"}, "search", "search_opportunities", "Search opportunities"},
 
+		{[]string{"invoice", "pdf"}, "get", "get_invoice_file", "Get invoice PDF"},
+		{[]string{"invoice", "xml"}, "get", "get_invoice_file", "Get invoice XML"},
+		{[]string{"invoice", "file"}, "get", "get_invoice_file", "Get invoice file"},
 		{[]string{"invoice"}, "search", "search_invoices", "Search invoices"},
 		{[]string{"contract"}, "search", "search_contracts", "Search contracts"},
 
