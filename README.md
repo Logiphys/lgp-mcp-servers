@@ -7,7 +7,7 @@
 
 Go monorepo for Logiphys MCP (Model Context Protocol) servers. Provides Claude with structured access to IT service management, security, backup, and documentation platforms used at [Logiphys Datensysteme GmbH](https://logiphys.de).
 
-**271 tools** across **11 MCP servers**, built as single-binary deployments. Two read tools require an explicit opt-in. With the default settings, 269 are registered.
+**271 tools** across **11 MCP servers**, built as single-binary deployments. Two read tools require an explicit opt-in.
 
 ## Servers
 
@@ -25,11 +25,25 @@ Go monorepo for Logiphys MCP (Model Context Protocol) servers. Provides Claude w
 | `myitprocess-mcp` | [MyITProcess](https://www.myitprocess.com) | 11 | vCIO — clients, reviews, findings, initiatives, recommendations |
 | `logiphys-ci-mcp` | Logiphys corporate identity (lgp-ci skill) | 8 | Branded PDF documents — offers, reports, letters, concepts, delivery notes, dunning letters |
 
+## Shepherd bootstrap
+
+Install Go 1.27.5, Git, Make, a C compiler for the race detector and uv. In each worktree run:
+
+```bash
+make bootstrap    # install locked tools and worktree-local hooks, build all servers
+make verify       # run local CI checks, including a temporary server over stdio
+make version      # show the Git version used by builds
+```
+
+To add a server, run `make new-server NAME=sample-api` and then `make build-sample-api-mcp`.
+The generated server accepts MCP requests over stdio without credentials. It exposes read-only `ping` and `server_info`.
+See [contributing](CONTRIBUTING.md), the [PRD and release policy](docs/prd.md) and the [headless design](docs/design/README.md).
+
 ## Quick Start
 
 ### Prerequisites
 
-- Go 1.26+
+- Go 1.27.5+
 - API credentials for the platforms you want to connect
 
 ### Build
@@ -237,7 +251,7 @@ make lint          # Run golangci-lint
 make test-cover    # Generate coverage report
 ```
 
-Requires Go 1.26+ and [golangci-lint](https://golangci-lint.run/).
+Requires Go 1.27.5+ and [golangci-lint](https://golangci-lint.run/).
 
 The weekly Kaseya review compares public MCP tools, releases and selected product API documentation with a reviewed inventory. Maintainers can reproduce a difference and decide which changes to adopt. [Weekly review workflow](docs/kaseya-read-pilot.md#weekly-kaseya-review) · [Nine-product comparison](docs/kaseya-mcp-comparison.md)
 

@@ -12,50 +12,55 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# runs-on is swappable: the repository variable CI_RUNNER=lgp-ci moves CI onto
-# the self-hosted runner (Logiphys/ci-infra); unset → GitHub-hosted ubuntu-latest.
-# Release workflows stay GitHub-hosted (signing/key isolation, see ci-infra).
+# Keep lint, test and docs as separate required checks on main.
 jobs:
+  quality:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: ${{ !vars.CI_RUNNER }}
+      - &uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - name: Run golangci-lint (unused), actionlint, vet and locked Python checks including MCP smoke
+        run: make quality
+
   lint:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26'
-          # No Actions cache on the self-hosted runner: its persistent
-          # ~/go/pkg/mod + ~/.cache/go-build already are the cache, and saving
-          # the shared host cache costs minutes per job (see lgp-mcp-gateway).
-          cache: ${{ !vars.CI_RUNNER }}
-      - uses: golangci/golangci-lint-action@v7
-        with:
-          version: v2.11.4
-          args: --timeout=5m
+      - *checkout
+      - *go
+      - run: make check-format
 
   test:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26'
-          cache: ${{ !vars.CI_RUNNER }}
-      # -race needs cgo + gcc; the lean runner VM does not enable cgo by default.
-      - run: CGO_ENABLED=1 go test ./... -race -count=1
+      - *checkout
+      - *go
+      - run: make test
 
   docs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - run: bash scripts/check-docs.sh
+      - *checkout
+      - *uv
+      - run: uv run --locked make check-docs
 
   build:
-    needs: [lint, test, docs]
+    needs: [quality, lint, test, docs]
     strategy:
       matrix:
         goos: [darwin, windows]
@@ -66,23 +71,14 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26'
-          cache: ${{ !vars.CI_RUNNER }}
-      - name: Build all servers
+      - *checkout
+      - *go
+      - name: Build versioned binaries and preserve executable bits
         run: |
-          SERVERS=$(grep '^SERVERS' Makefile | sed 's/.*:= //')
-          for server in $SERVERS; do
-            ext=""
-            [ "${{ matrix.goos }}" = "windows" ] && ext=".exe"
-            GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-            go build -ldflags "-s -w" \
-              -o dist/${server}-${{ matrix.goos }}-${{ matrix.goarch }}${ext} \
-              ./cmd/${server}
-          done
-      - uses: actions/upload-artifact@v4
+          make build-all PLATFORMS="${{ matrix.goos }}/${{ matrix.goarch }}"
+          tar -czf binaries.tar.gz -C dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/
+          path: binaries.tar.gz
+          if-no-files-found: error

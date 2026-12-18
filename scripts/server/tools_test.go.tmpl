@@ -1,0 +1,21 @@
+package PACKAGE
+
+import (
+	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+)
+
+func TestPing(t *testing.T) {
+	srv := server.NewMCPServer("SERVER", "test")
+	RegisterTools(srv)
+	tool := srv.GetTool("ping")
+	if tool == nil || tool.Tool.Annotations.ReadOnlyHint == nil || !*tool.Tool.Annotations.ReadOnlyHint {
+		t.Fatal("missing read-only ping")
+	}
+	result, err := tool.Handler(t.Context(), mcp.CallToolRequest{})
+	if err != nil || result.IsError || len(result.Content) != 1 || result.Content[0].(mcp.TextContent).Text != "pong" {
+		t.Fatalf("unexpected ping response: %+v, %v", result, err)
+	}
+}

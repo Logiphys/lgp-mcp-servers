@@ -6,13 +6,13 @@ Thank you for your interest in contributing! This project provides MCP servers f
 
 1. **Fork** the repository
 2. **Clone** your fork: `git clone https://github.com/your-username/lgp-mcp-servers.git`
-3. **Build** all servers: `make build`
-4. **Run tests**: `make test`
+3. **Bootstrap** each worktree with `make bootstrap`
+4. **Verify** the checkout with `make verify`
 
 ## Prerequisites
 
-- Go 1.26+
-- [golangci-lint](https://golangci-lint.run/) for linting
+- Go 1.27.5+, a C compiler, Git, Make and uv
+- The Makefile runs pinned Go tools. uv installs CPython and the locked repository tools.
 
 ## Development Workflow
 
@@ -20,7 +20,7 @@ Thank you for your interest in contributing! This project provides MCP servers f
 2. Make your changes
 3. Run tests: `make test`
 4. Run linter: `make lint`
-5. Commit with a descriptive message
+5. Use a Conventional Commit subject, e.g. `feat(autotask): list active contracts`
 6. Push and open a Pull Request
 
 ## Code Conventions
@@ -52,11 +52,20 @@ Each server follows the same pattern:
 
 ## Adding a New Server
 
-1. Create `pkg/<servername>/client.go` and `tools.go`
-2. Create `cmd/<server-name>-mcp/main.go`
-3. Add the server to the `SERVERS` list in `Makefile`
-4. Add configuration examples to `config/`
-5. Document the server in `README.md`
+Use a lowercase slug with optional hyphens and digits, beginning with a letter. Omit the `-mcp` suffix.
+
+```bash
+make new-server NAME=sample-api
+make build-sample-api-mcp
+go test ./pkg/sampleapi
+make verify
+```
+
+The generator creates `cmd/sample-api-mcp/main.go` and `pkg/sampleapi/`, then updates the README table and totals. Build targets discover commands automatically. Duplicate paths and package names are rejected. Only run the generator when adding a server to the checkout. The smoke test runs in a temporary copy.
+
+Replace the sample ping with product tools and tests, update the README row and counts, and add an entry under `[Unreleased]` in the changelog. Declare environment keys in `config/env.schema.json` using `required` for `config.MustEnv` and `optional` for `config.OptEnv`. The `*` entry is shared. Omit servers without specific keys. Keep actual credentials outside the repository.
+
+`make bootstrap` enables Git worktree configuration and sets this worktree's hooks path to `.venv/hooks`. Rerun it after recreating the virtual environment. The pre-push hook runs `make verify`. GitHub additionally runs OSV scans and cross-builds. See [versioning and rollout](docs/prd.md#versioning-and-rollout).
 
 ## Reporting Issues
 

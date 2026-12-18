@@ -1,0 +1,28 @@
+package PACKAGE
+
+import (
+	"context"
+	_ "embed"
+	"strings"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
+)
+
+//go:embed locales/en/ping.txt
+var pingDescription string
+
+func RegisterTools(srv *server.MCPServer) {
+	srv.AddTool(
+		mcp.NewTool("ping",
+			mcp.WithDescription(strings.TrimSpace(pingDescription)),
+			mcp.WithReadOnlyHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(false),
+		),
+		func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return mcputil.TextResult("pong"), nil
+		},
+	)
+}

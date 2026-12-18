@@ -14,8 +14,8 @@ warn()  { echo "WARNING: $1"; WARNINGS=$((WARNINGS + 1)); }
 echo "=== Checking server list consistency ==="
 
 SERVERS_CMD=$(ls -d cmd/*-mcp 2>/dev/null | sed 's|cmd/||' | sort)
-SERVERS_README=$(grep -oE '`[a-z]+-[a-z-]+-mcp`|`[a-z]+-mcp`' README.md | tr -d '`' | grep -- '-mcp$' | sort -u)
-SERVERS_MAKEFILE=$(grep '^SERVERS' Makefile | sed 's/.*:= //' | tr ' ' '\n' | sort)
+SERVERS_README=$(sed -n 's/^| `\([a-z0-9-]*-mcp\)` |.*/\1/p' README.md | sort)
+SERVERS_MAKEFILE=$(make -s --no-print-directory servers | tr ' ' '\n' | sort)
 
 if [ "$SERVERS_CMD" != "$SERVERS_README" ]; then
     error "Server list mismatch between cmd/ and README"
@@ -35,40 +35,23 @@ echo "  Makefile servers:  $(echo "$SERVERS_MAKEFILE" | wc -l | tr -d ' ')"
 echo ""
 echo "=== Checking tool counts ==="
 
-# Map server name to pkg directory
-server_to_pkg() {
-    case "$1" in
-        autotask-mcp)       echo "pkg/autotask" ;;
-        autotask-contracts-mcp) echo "pkg/autotaskcontracts" ;;
-        datto-backup-mcp)   echo "pkg/dattobackup" ;;
-        datto-edr-mcp)      echo "pkg/dattoedr" ;;
-        datto-network-mcp)  echo "pkg/dattonetwork" ;;
-        datto-rmm-mcp)      echo "pkg/dattormm" ;;
-        datto-uc-mcp)       echo "pkg/dattouc" ;;
-        itglue-mcp)         echo "pkg/itglue" ;;
-        myitprocess-mcp)    echo "pkg/myitprocess" ;;
-        rocketcyber-mcp)    echo "pkg/rocketcyber" ;;
-        logiphys-ci-mcp)    echo "pkg/logiphysci" ;;
-        *) echo "" ;;
-    esac
-}
-
 TOTAL_CODE=0
 TOTAL_README=0
 
 for server in $SERVERS_CMD; do
-    pkg_dir=$(server_to_pkg "$server")
+    slug=${server%-mcp}
+    pkg_dir="pkg/${slug//-/}"
     if [ -z "$pkg_dir" ] || [ ! -d "$pkg_dir" ]; then
         error "No pkg directory found for $server"
         continue
     fi
 
     # Count mcp.NewTool calls + 1 for server_info
-    code_count=$(grep -r 'mcp\.NewTool' "$pkg_dir" --include='*.go' | wc -l | tr -d ' ')
+    code_count=$(grep -rh --include='*.go' --exclude='*_test.go' -E 'mcp\.NewTool(WithRawSchema)?\(' "$pkg_dir" | wc -l | tr -d ' ')
     code_count=$((code_count + 1))  # +1 for server_info tool
 
     # Extract count from README table: | `server-name` | ... | NN | ... |
-    readme_count=$(grep "\`$server\`" README.md | sed 's/.*| *\([0-9][0-9]*\) *|.*/\1/' || echo "0")
+    readme_count=$(grep "^| \`$server\` |" README.md | sed 's/.*| *\([0-9][0-9]*\) *|.*/\1/' || echo "0")
 
     TOTAL_CODE=$((TOTAL_CODE + code_count))
     TOTAL_README=$((TOTAL_README + readme_count))
@@ -80,7 +63,11 @@ for server in $SERVERS_CMD; do
     fi
 done
 
-# Check total in README header
+# Check totals in README header
+server_count=$(echo "$SERVERS_CMD" | wc -l | tr -d ' ')
+if ! grep -Fq "**$server_count MCP servers**" README.md; then
+    error "README server count does not match cmd/"
+fi
 readme_total=$(grep -oE '[0-9]+ tools' README.md | head -1 | grep -oE '[0-9]+' || echo "0")
 if [ "$TOTAL_CODE" != "$readme_total" ]; then
     error "Total tools: code has $TOTAL_CODE, README header says $readme_total"

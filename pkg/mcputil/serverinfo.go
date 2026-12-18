@@ -2,7 +2,9 @@ package mcputil
 
 import (
 	"context"
+	_ "embed"
 	"runtime"
+	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -15,13 +17,16 @@ type ServerInfo struct {
 	BuildDate string // set via ldflags, e.g. "2026-04-02T09:30:00Z"
 }
 
-// RegisterServerInfoTool adds a <prefix>_server_info tool to the MCP server.
+//go:embed locales/en/server_info.txt
+var serverInfoDescription string
+
+// RegisterServerInfoTool adds server_info to the MCP server.
 func RegisterServerInfoTool(srv *server.MCPServer, info ServerInfo) {
 	toolName := "server_info"
 
 	srv.AddTool(
 		mcp.NewTool(toolName,
-			mcp.WithDescription("Returns version, build, and developer information for this MCP server"),
+			mcp.WithDescription(strings.TrimSpace(serverInfoDescription)),
 			mcp.WithReadOnlyHintAnnotation(true),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

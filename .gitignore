@@ -38,3 +38,9 @@ Thumbs.db
 *.pem
 *.key
 *.p12
+
+# Repository tooling
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

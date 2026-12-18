@@ -1,0 +1,27 @@
+package main
+
+import (
+	"log/slog"
+	"os"
+
+	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/Logiphys/lgp-mcp-servers/pkg/config"
+	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
+	service "github.com/Logiphys/lgp-mcp-servers/pkg/PACKAGE"
+)
+
+var version = "dev"
+var buildDate = ""
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: config.LogLevel()}))
+	const name = "SERVER"
+	srv := server.NewMCPServer(name, version)
+	service.RegisterTools(srv)
+	mcputil.RegisterServerInfoTool(srv, mcputil.ServerInfo{Name: name, Version: version, BuildDate: buildDate})
+	if err := server.ServeStdio(srv); err != nil {
+		logger.Error("serve error", "err", err)
+		os.Exit(1)
+	}
+}

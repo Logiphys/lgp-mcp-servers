@@ -1,0 +1,23 @@
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: Lint staged Python
+        language: system
+        entry: uv run --locked ruff check
+        types: [python]
+        stages: [pre-commit]
+      - id: conventional-commit
+        name: Require a conventional commit subject
+        language: system
+        entry: >-
+          bash -c 'head -n 1 "$1" | grep -Eq "^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\\([^)]+\\))?!?: [^[:space:]]"' --
+        stages: [commit-msg]
+      - id: verify
+        name: Run make verify (Go, actionlint, Python, catalog, env, docs and build)
+        language: system
+        entry: make verify
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
