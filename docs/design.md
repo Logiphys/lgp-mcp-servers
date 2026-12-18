@@ -490,7 +490,7 @@ Signal handling (SIGINT/SIGTERM) for graceful shutdown in all 4 binaries.
 | Tickets | search, get_details, create, update, get/search_notes, create_note, get/search_attachments, get/search/create/update/delete_charges | 14 |
 | Projects | search, create, search/create_tasks, list/create_phases, get/search/create_project_notes | 9 |
 | Time & Billing | create/search_time_entries, search/get_billing_items, search_approval_levels, get/search/create_expense_reports, create_expense_item | 9 |
-| Financial | get/search/create_quotes, get/search/create/update/delete_quote_items, get/search/create_opportunities, search_invoices, search_contracts | 13 |
+| Financial | get/search/create_quotes, get/search/create/update/delete_quote_items, get/search/create_opportunities, search_invoices, get_invoice_file, search_contracts | 14 |
 | Products & Services | get/search_products, get/search_services, get/search_service_bundles | 6 |
 | Resources | search_resources | 1 |
 | Configuration Items | search_configuration_items | 1 |
@@ -500,7 +500,7 @@ Signal handling (SIGINT/SIGTERM) for graceful shutdown in all 4 binaries.
 
 **Known API Quirks (hardcoded workarounds):**
 - `search_resources` → HTTP 500 persistent → fallback to `list` with client-side filter
-- `search_invoices` with companyID → inconsistent results → use `search_billing_items` instead
+- `search_invoices` → [invoice pagination, ordering and file exports](api-quirks.md#invoice-search-and-files)
 - Pagination: use `postedAfter` date filter for large result sets
 
 #### `elicitation.go` — Intent Routing

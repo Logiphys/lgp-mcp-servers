@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Autotask `search_invoices` supports date filters and newest-first ordering. `get_invoice_file` retrieves PDF or Autotask XML exports (#12).
 - `autotask-contracts-mcp` reports a contract's direct service and bundle quantities for each interval in a month, with dated estimates for current bundle members.
 - Autotask `search_contract_services` returns recurring contract line prices and the quantity and period price on a specified date (#3).
 - Datto RMM `list_patches` reads patch status for a device or site. Both new reads are opt-in and have a two-role gateway acceptance test.
@@ -23,6 +24,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Autotask `search_invoices` follows upstream cursors for numbered pages and reports the actual end of the search (#12).
 - logiphys-ci-mcp: close error of the payload tempfile is no longer discarded (errcheck)
 
 ## [v1.3.1] - 2026-04-15

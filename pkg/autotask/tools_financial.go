@@ -466,37 +466,29 @@ func registerFinancialTools(srv *server.MCPServer, client *Client, _ *slog.Logge
 	// autotask_search_invoices
 	addTool(srv,
 		mcp.NewTool("search_invoices",
-			mcp.WithDescription("Search for invoices in Autotask"),
+			mcp.WithDescription("Search invoices in ascending ID order. Use newestFirst=true and pageSize=10 for the ten latest invoices."),
 			mcp.WithNumber("companyID", mcp.Description("Filter by company ID")),
 			mcp.WithString("invoiceNumber", mcp.Description("Filter by exact invoice number")),
-			mcp.WithNumber("page", mcp.Description("Page number"), mcp.Min(1)),
+			mcp.WithString("invoiceDateAfter", mcp.Description("Invoice date on or after this UTC date or ISO 8601 timestamp")),
+			mcp.WithString("invoiceDateBefore", mcp.Description("Invoice date through this UTC date or ISO 8601 timestamp, inclusive")),
+			mcp.WithString("createdAfter", mcp.Description("Created on or after this UTC date or ISO 8601 timestamp")),
+			mcp.WithBoolean("newestFirst", mcp.Description("Order by invoice date then ID descending. Use numeric pages only in this mode.")),
+			mcp.WithNumber("page", mcp.Description("Page number, display label only with nextPageUrl"), mcp.Min(1)),
 			mcp.WithNumber("pageSize", mcp.Description("Results per page"), mcp.Min(1), mcp.Max(500)),
+			mcp.WithString("nextPageUrl", mcp.Description("Continuation from summary.nextPageUrl with unchanged filters and pageSize")),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithOpenWorldHintAnnotation(true),
-		),
-		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			args := req.GetArguments()
-			var filters []Filter
-			if v, ok := args["companyID"]; ok {
-				filters = append(filters, Filter{Op: "eq", Field: "companyID", Value: v})
-			}
-			if v, ok := args["invoiceNumber"]; ok {
-				filters = append(filters, Filter{Op: "eq", Field: "invoiceNumber", Value: v})
-			}
-			items, err := client.Query(ctx, "Invoices", filters, QueryOpts{
-				Page:     req.GetInt("page", 1),
-				PageSize: req.GetInt("pageSize", 25),
-				MaxSize:  500,
-			})
-			if err != nil {
-				return mcputil.ErrorResult(err), nil
-			}
-			if len(items) == 0 {
-				return mcputil.TextResult(FormatNotFound("invoices", map[string]any{})), nil
-			}
-			items = client.EnhanceWithNames(ctx, items)
-			return mcputil.TextResult(FormatSearchResult("search_invoices", items, req.GetInt("page", 1), req.GetInt("pageSize", 25))), nil
-		},
+		), client.searchInvoices,
+	)
+
+	addTool(srv,
+		mcp.NewTool("get_invoice_file",
+			mcp.WithDescription("Get an invoice PDF (default) or Autotask XML export as base64 data with file metadata."),
+			mcp.WithNumber("invoiceID", mcp.Required(), mcp.Min(1)),
+			mcp.WithString("format", mcp.Enum("pdf", "xml")),
+			mcp.WithReadOnlyHintAnnotation(true),
+			mcp.WithOpenWorldHintAnnotation(true),
+		), client.getInvoiceFile,
 	)
 
 	// autotask_search_contracts
