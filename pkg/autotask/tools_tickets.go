@@ -2,15 +2,20 @@ package autotask
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"strconv"
+	"strings"
 
 	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
 
-func registerTicketTools(srv *server.MCPServer, client *Client, _ *PicklistCache, _ *slog.Logger) {
+func registerTicketTools(srv *server.MCPServer, client *Client, picklist *PicklistCache, _ *slog.Logger) {
 	// === TICKETS ===
 
 	// autotask_search_tickets
@@ -141,6 +146,7 @@ func registerTicketTools(srv *server.MCPServer, client *Client, _ *PicklistCache
 		mcp.NewTool("update_ticket",
 			mcp.WithDescription("Update an existing ticket in Autotask"),
 			mcp.WithNumber("ticketId", mcp.Description("Ticket ID"), mcp.Required()),
+			mcp.WithNumber("queueID", mcp.Description("Positive integer queue ID from list_queues"), mcp.Min(1), mcp.MultipleOf(1)),
 			mcp.WithString("title", mcp.Description("Ticket title")),
 			mcp.WithString("description", mcp.Description("Ticket description")),
 			mcp.WithNumber("status", mcp.Description("Status ID")),
@@ -157,6 +163,13 @@ func registerTicketTools(srv *server.MCPServer, client *Client, _ *PicklistCache
 			}
 			data := map[string]any{}
 			args := req.GetArguments()
+			queueID, err := mcputil.IntArgument(args, "queueID", 0, 1, int(math.Min(math.MaxInt, (1<<53)-1)))
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
+			}
+			if queueID != 0 {
+				data["queueID"] = queueID
+			}
 			if v, ok := args["title"]; ok {
 				data["title"] = v
 			}
@@ -182,7 +195,7 @@ func registerTicketTools(srv *server.MCPServer, client *Client, _ *PicklistCache
 				data["contactID"] = v
 			}
 			if err := client.Update(ctx, "Tickets", id, data); err != nil {
-				return mcputil.ErrorResult(err), nil
+				return mcputil.ErrorResult(ticketUpdateError(err, queueID, picklist)), nil
 			}
 			return mcputil.TextResult(FormatUpdateResult("Ticket", id)), nil
 		},
@@ -634,4 +647,35 @@ func registerTicketTools(srv *server.MCPServer, client *Client, _ *PicklistCache
 		},
 	)
 	_ = server.ToolHandlerFunc(nil)
+}
+
+// The HTTP helper includes the response body in errors. It may echo ticket text.
+func ticketUpdateError(err error, queueID int, picklist *PicklistCache) error {
+	status, body, _ := strings.Cut(err.Error(), ": ")
+	if queueID == 0 || (status != "HTTP 400" && status != "HTTP 422") {
+		return errors.New("ticket update failed")
+	}
+
+	var response struct{ Errors []string }
+	if json.Unmarshal([]byte(body), &response) == nil {
+		for _, message := range response.Errors {
+			// Match a complete diagnosis. An inactive assignee can also mention the queue.
+			reason := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(message), "."))
+			reason = strings.ReplaceAll(reason, "queueid", "queue")
+			reason = strings.ReplaceAll(reason, "queue id ", "queue ")
+			reason = strings.ReplaceAll(reason, "queue "+strconv.Itoa(queueID)+" ", "queue ")
+			switch reason {
+			case "queue is not allowed for this ticket category", "queue is not valid for this ticket category",
+				"queue is not permitted for this ticket category", "queue is incompatible with this ticket category",
+				"invalid queue for this ticket category":
+				return errors.New("queueID is not allowed for this ticket category")
+			case "queue is inactive", "queue is unknown", "unknown queue", "queue not found", "queue does not exist":
+				if picklist != nil {
+					picklist.ClearCache("Tickets")
+				}
+				return errors.New("queueID is unknown or inactive. Check list_queues")
+			}
+		}
+	}
+	return errors.New("ticket update rejected. Check queueID against list_queues and the ticket category")
 }
