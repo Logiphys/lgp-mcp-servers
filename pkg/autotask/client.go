@@ -148,7 +148,11 @@ func (c *Client) Query(ctx context.Context, entity string, filters []Filter, opt
 func (c *Client) Create(ctx context.Context, entity string, data map[string]any) (int, error) {
 	ctx = writeContext(ctx)
 	result, err := c.middleware.Execute(ctx, func() (any, error) {
-		body, err := c.http.Post(ctx, "/"+entity, data)
+		post := c.http.Post
+		if entity == "TimeEntries" && data["internalBillingCodeID"] != nil {
+			post = c.http.PostOnce
+		}
+		body, err := post(ctx, "/"+entity, data)
 		if err != nil {
 			return nil, err
 		}

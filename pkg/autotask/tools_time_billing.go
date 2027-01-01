@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
+	"strings"
 
 	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -13,50 +15,45 @@ import (
 func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Logger) {
 	// === TIME ENTRIES ===
 
+	addTool(srv,
+		mcp.NewTool("list_activity_codes",
+			mcp.WithDescription("List active InternalActivity and GeneralActivity codes for create_time_entry"),
+			mcp.WithReadOnlyHintAnnotation(true),
+		), client.listActivityCodes,
+	)
+
 	// autotask_create_time_entry
 	addTool(srv,
 		mcp.NewTool("create_time_entry",
-			mcp.WithDescription("Create a new time entry in Autotask"),
-			mcp.WithNumber("ticketID", mcp.Description("Ticket ID to log time against"), mcp.Required()),
+			mcp.WithDescription("Create time against exactly one ticketID or internalBillingCodeID. Internal time is non-billable and hidden from invoices."),
+			mcp.WithNumber("ticketID", mcp.Description("Ticket ID to log time against"), mcp.Min(1), mcp.MultipleOf(1)),
+			mcp.WithNumber("internalBillingCodeID", mcp.Description("Active code ID from list_activity_codes"), mcp.Min(1), mcp.MultipleOf(1)),
 			mcp.WithNumber("resourceID", mcp.Description("Resource (technician) ID"), mcp.Required()),
 			mcp.WithString("dateWorked", mcp.Description("Date worked (YYYY-MM-DD)"), mcp.Required()),
 			mcp.WithNumber("hoursWorked", mcp.Description("Number of hours worked"), mcp.Required()),
 			mcp.WithString("summaryNotes", mcp.Description("Summary notes visible to customer")),
 			mcp.WithString("internalNotes", mcp.Description("Internal notes not visible to customer")),
 			mcp.WithNumber("roleID", mcp.Description("Role ID for this time entry")),
-			mcp.WithNumber("billingCodeID", mcp.Description("Billing code ID")),
+			mcp.WithNumber("billingCodeID", mcp.Description("Ticket billing code ID")),
 			mcp.WithString("startDateTime", mcp.Description("Start date/time (ISO 8601)")),
 			mcp.WithString("endDateTime", mcp.Description("End date/time (ISO 8601)")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			data := map[string]any{
-				"ticketID":    req.GetInt("ticketID", 0),
-				"resourceID":  req.GetInt("resourceID", 0),
-				"dateWorked":  req.GetString("dateWorked", ""),
-				"hoursWorked": req.GetFloat("hoursWorked", 0),
+			data, err := timeEntryData(req)
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
-			args := req.GetArguments()
-			if v, ok := args["summaryNotes"]; ok {
-				data["summaryNotes"] = v
-			}
-			if v, ok := args["internalNotes"]; ok {
-				data["internalNotes"] = v
-			}
-			if v, ok := args["roleID"]; ok {
-				data["roleID"] = v
-			}
-			if v, ok := args["billingCodeID"]; ok {
-				data["billingCodeID"] = v
-			}
-			if v, ok := args["startDateTime"]; ok {
-				data["startDateTime"] = v
-			}
-			if v, ok := args["endDateTime"]; ok {
-				data["endDateTime"] = v
+			if codeID, internal := data["internalBillingCodeID"].(int); internal {
+				if err := client.verifyActivityCode(ctx, codeID); err != nil {
+					return mcputil.ErrorResult(err), nil
+				}
 			}
 			id, err := client.Create(ctx, "TimeEntries", data)
 			if err != nil {
-				return mcputil.ErrorResult(err), nil
+				if strings.HasPrefix(err.Error(), "HTTP 4") {
+					return mcputil.ErrorResult(fmt.Errorf("time entry rejected by Autotask. Check the entry and permissions")), nil
+				}
+				return mcputil.ErrorResult(fmt.Errorf("time entry creation unconfirmed by Autotask. Check time entries before retrying")), nil
 			}
 			return mcputil.TextResult(FormatCreateResult("TimeEntry", id)), nil
 		},
@@ -352,4 +349,62 @@ func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Log
 	)
 
 	_ = server.ToolHandlerFunc(nil)
+}
+
+func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
+	args := req.GetArguments()
+	_, ticket := args["ticketID"]
+	_, internal := args["internalBillingCodeID"]
+	if ticket == internal {
+		return nil, fmt.Errorf("provide exactly one of ticketID or internalBillingCodeID")
+	}
+	for _, field := range []string{"taskID", "projectID", "projectTaskID", "type"} {
+		if _, ok := args[field]; ok {
+			return nil, fmt.Errorf("%s is not supported for time entry creation", field)
+		}
+	}
+	target := "ticketID"
+	if internal {
+		target = "internalBillingCodeID"
+	}
+	data := make(map[string]any)
+	for _, field := range []string{target, "resourceID"} {
+		id, err := mcputil.IntArgument(args, field, 0, 1, int(math.Min(math.MaxInt, (1<<53)-1)))
+		if err != nil || id == 0 {
+			return nil, fmt.Errorf("%s must be a positive integer", field)
+		}
+		data[field] = id
+	}
+	if _, err := ParseContractTime(args["dateWorked"]); err != nil {
+		return nil, fmt.Errorf("dateWorked must be a valid date")
+	}
+	hours := req.GetFloat("hoursWorked", 0)
+	if _, str := args["hoursWorked"].(string); str || !(hours > 0 && hours <= 24) {
+		return nil, fmt.Errorf("hoursWorked must be a number greater than 0 and at most 24")
+	}
+	data["dateWorked"] = args["dateWorked"]
+	data["hoursWorked"] = hours
+	for _, field := range []string{"summaryNotes", "internalNotes", "roleID", "startDateTime", "endDateTime"} {
+		if v, ok := args[field]; ok {
+			data[field] = v
+		}
+	}
+	if ticket {
+		if v, ok := args["billingCodeID"]; ok {
+			data["billingCodeID"] = v
+		}
+		return data, nil
+	}
+	for _, field := range []string{"billingCodeID", "contractID"} {
+		if _, ok := args[field]; ok {
+			return nil, fmt.Errorf("%s is not allowed for internal time", field)
+		}
+	}
+	for field, required := range map[string]bool{"isNonBillable": true, "showOnInvoice": false} {
+		if v, ok := args[field]; ok && v != required {
+			return nil, fmt.Errorf("%s must be %t for internal time", field, required)
+		}
+		data[field] = required
+	}
+	return data, nil
 }
