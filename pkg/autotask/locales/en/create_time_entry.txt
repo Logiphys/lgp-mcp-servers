@@ -1,0 +1,1 @@
+Create time against exactly one ticketID or internalBillingCodeID. Internal time is non-billable and hidden from invoices.

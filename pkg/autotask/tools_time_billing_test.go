@@ -79,12 +79,27 @@ func TestListActivityCodes(t *testing.T) {
 			{"empty", `{"items":[],"pageDetails":{"nextPageUrl":null}}`, `{"items":[]}`},
 			{"missing items", `{"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"unavailable", "", ""},
+			{"missing status", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
+			{"invalid status", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
+			{"missing label", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
+			{"invalid label", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
 		} {
 			t.Run(fmt.Sprintf("%t/%s", dispatch, tc.name), func(t *testing.T) {
 				call := timeTools(t, dispatch, func(w http.ResponseWriter, r *http.Request) {
 					switch r.Method + " " + r.URL.Path {
 					case "GET /BillingCodes/entityInformation/fields":
-						fmt.Fprint(w, billingFields)
+						fields := billingFields
+						switch tc.name {
+						case "missing status":
+							fields = strings.Replace(fields, `,"isActive":true`, "", 1)
+						case "invalid status":
+							fields = strings.Replace(fields, `"isActive":true`, `"isActive":"true"`, 1)
+						case "missing label":
+							fields = strings.Replace(fields, `"label":"InternalActivity",`, "", 1)
+						case "invalid label":
+							fields = strings.Replace(fields, `"InternalActivity"`, `123`, 1)
+						}
+						fmt.Fprint(w, fields)
 					case "POST /BillingCodes/query":
 						if tc.response == "" {
 							http.Error(w, "private", http.StatusForbidden)
@@ -217,6 +232,12 @@ func TestTimeEntryInvalidArguments(t *testing.T) {
 			{"internalBillingCodeID": 42, "contractID": nil}, {"internalBillingCodeID": 42, "contractID": 5},
 			{"internalBillingCodeID": 42, "isNonBillable": false}, {"internalBillingCodeID": 42, "showOnInvoice": true},
 			{"internalBillingCodeID": 42, "isNonBillable": "true"}, {"internalBillingCodeID": 42, "showOnInvoice": nil},
+			{"internalBillingCodeID": 42, "ticketId": 9}, {"ticketID": 9, "internalBillingCodeId": 42},
+			{"internalBillingCodeID": 42, "timeEntryType": 6}, {"ticketID": 9, "taskId": 2},
+			{"internalBillingCodeID": 42, "contractServiceID": 4}, {"internalBillingCodeID": 42, "contractServiceBundleID": 3},
+			{"internalBillingCodeID": 42, "startDateTime": "2026-12-01"}, {"ticketID": 9, "endDateTime": "bad"},
+			{"internalBillingCodeID": 42, "startDateTime": "2026-12-01T10:00:00Z", "endDateTime": "2026-12-01T11:00:00+01:00"},
+			{"ticketID": 9, "startDateTime": "2026-12-01T11:00:00", "endDateTime": "2026-12-01T10:00:00"},
 			{"internalBillingCodeID": 42, "dateWorked": "bad"}, {"ticketID": 9, "hoursWorked": 0},
 			{"internalBillingCodeID": 42, "hoursWorked": 25}, {"ticketID": 9, "hoursWorked": "1"},
 		}
