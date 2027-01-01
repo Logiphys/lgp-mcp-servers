@@ -79,6 +79,8 @@ func TestListActivityCodes(t *testing.T) {
 			{"empty", `{"items":[],"pageDetails":{"nextPageUrl":null}}`, `{"items":[]}`},
 			{"missing items", `{"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"unavailable", "", ""},
+			{"inactive types", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, `{"items":[]}`},
+			{"unrecognized types", `{"items":[],"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"missing status", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"invalid status", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"missing label", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
@@ -90,6 +92,10 @@ func TestListActivityCodes(t *testing.T) {
 					case "GET /BillingCodes/entityInformation/fields":
 						fields := billingFields
 						switch tc.name {
+						case "inactive types":
+							fields = strings.Replace(fields, `"isActive":true`, `"isActive":false`, 2)
+						case "unrecognized types":
+							fields = strings.ReplaceAll(fields, "Activity", "Other")
 						case "missing status":
 							fields = strings.Replace(fields, `,"isActive":true`, "", 1)
 						case "invalid status":
@@ -238,12 +244,18 @@ func TestTimeEntryInvalidArguments(t *testing.T) {
 			{"internalBillingCodeID": 42, "startDateTime": "2026-12-01"}, {"ticketID": 9, "endDateTime": "bad"},
 			{"internalBillingCodeID": 42, "startDateTime": "2026-12-01T10:00:00Z", "endDateTime": "2026-12-01T11:00:00+01:00"},
 			{"ticketID": 9, "startDateTime": "2026-12-01T11:00:00", "endDateTime": "2026-12-01T10:00:00"},
+			{"ticketID": 9, "startDateTime": "2026-12-01T10:00:00+01:60"},
+			{"internalBillingCodeID": 42, "endDateTime": "2026-12-01T10:00:00-24:00"},
+			{"ticketID": 9, "dateWorked": "2026-12-01T10:00:00+24:00"},
+			{"internalBillingCodeID": 42, "summaryNotes": map[string]any{}}, {"ticketID": 9, "internalNotes": false},
+			{"ticketID": 9, "summaryNotes": strings.Repeat("x", 32001)},
 			{"internalBillingCodeID": 42, "dateWorked": "bad"}, {"ticketID": 9, "hoursWorked": 0},
 			{"internalBillingCodeID": 42, "hoursWorked": 25}, {"ticketID": 9, "hoursWorked": "1"},
 		}
 		for _, bad := range []any{nil, 0, -1, 1.5, 1e16, "42", true, []any{42}} {
 			invalid = append(invalid, map[string]any{"ticketID": bad}, map[string]any{"internalBillingCodeID": bad},
-				map[string]any{"internalBillingCodeID": 42, "resourceID": bad})
+				map[string]any{"internalBillingCodeID": 42, "resourceID": bad},
+				map[string]any{"internalBillingCodeID": 42, "roleID": bad}, map[string]any{"ticketID": 9, "billingCodeID": bad})
 		}
 		for _, fields := range invalid {
 			args := map[string]any{"resourceID": 8, "dateWorked": "2026-12-01", "hoursWorked": 1}
@@ -275,6 +287,7 @@ func TestTimeEntryRechecksListedCode(t *testing.T) {
 			{"unknown type", `{"item":{"id":42,"isActive":true,"billingCodeType":76}}`},
 			{"bad type", `{"item":{"id":42,"isActive":true,"billingCodeType":17.5}}`},
 			{"unavailable", ""},
+			{"type deactivated", `{"item":` + activeCode + `}`},
 			{"missing metadata", ""},
 			{"ambiguous metadata", ""},
 		} {
@@ -285,6 +298,9 @@ func TestTimeEntryRechecksListedCode(t *testing.T) {
 					case "GET /BillingCodes/entityInformation/fields":
 						if metadata.Add(1) > 1 {
 							switch tc.name {
+							case "type deactivated":
+								fmt.Fprint(w, strings.Replace(billingFields, `"isActive":true`, `"isActive":false`, 2))
+								return
 							case "missing metadata":
 								http.Error(w, "private", http.StatusForbidden)
 								return
