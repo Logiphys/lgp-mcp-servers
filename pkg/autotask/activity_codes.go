@@ -35,9 +35,14 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 			if _, duplicate := types[key]; duplicate {
 				return nil, unavailable
 			}
+			active, ok := entry["isActive"].(bool)
+			label, _ := entry["label"].(string)
+			if !ok || strings.TrimSpace(label) == "" {
+				return nil, unavailable
+			}
 			types[key] = ""
-			if entry["isActive"] == true {
-				switch entry["label"] {
+			if active {
+				switch label {
 				case "InternalActivity", "Internal Activity":
 					types[key] = "InternalActivity"
 				case "GeneralActivity", "General Activity":

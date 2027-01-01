@@ -2,22 +2,30 @@ package autotask
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
 
+//go:embed locales/en/list_activity_codes.txt
+var listActivityCodesDescription string
+
+//go:embed locales/en/create_time_entry.txt
+var createTimeEntryDescription string
+
 func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Logger) {
 	// === TIME ENTRIES ===
 
 	addTool(srv,
 		mcp.NewTool("list_activity_codes",
-			mcp.WithDescription("List active InternalActivity and GeneralActivity codes for create_time_entry"),
+			mcp.WithDescription(strings.TrimSpace(listActivityCodesDescription)),
 			mcp.WithReadOnlyHintAnnotation(true),
 		), client.listActivityCodes,
 	)
@@ -25,7 +33,7 @@ func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Log
 	// autotask_create_time_entry
 	addTool(srv,
 		mcp.NewTool("create_time_entry",
-			mcp.WithDescription("Create time against exactly one ticketID or internalBillingCodeID. Internal time is non-billable and hidden from invoices."),
+			mcp.WithDescription(strings.TrimSpace(createTimeEntryDescription)),
 			mcp.WithNumber("ticketID", mcp.Description("Ticket ID to log time against"), mcp.Min(1), mcp.MultipleOf(1)),
 			mcp.WithNumber("internalBillingCodeID", mcp.Description("Active code ID from list_activity_codes"), mcp.Min(1), mcp.MultipleOf(1)),
 			mcp.WithNumber("resourceID", mcp.Description("Resource (technician) ID"), mcp.Required()),
@@ -358,11 +366,6 @@ func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
 	if ticket == internal {
 		return nil, fmt.Errorf("provide exactly one of ticketID or internalBillingCodeID")
 	}
-	for _, field := range []string{"taskID", "projectID", "projectTaskID", "type"} {
-		if _, ok := args[field]; ok {
-			return nil, fmt.Errorf("%s is not supported for time entry creation", field)
-		}
-	}
 	target := "ticketID"
 	if internal {
 		target = "internalBillingCodeID"
@@ -384,21 +387,43 @@ func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
 	}
 	data["dateWorked"] = args["dateWorked"]
 	data["hoursWorked"] = hours
-	for _, field := range []string{"summaryNotes", "internalNotes", "roleID", "startDateTime", "endDateTime"} {
-		if v, ok := args[field]; ok {
+	var start, end time.Time
+	for field, v := range args {
+		switch field {
+		case target, "resourceID", "dateWorked", "hoursWorked", "autotask_resource_id":
+			// Only the trusted actor in the request metadata can attribute the write.
+		case "summaryNotes", "internalNotes", "roleID":
 			data[field] = v
+		case "startDateTime", "endDateTime":
+			raw, _ := v.(string)
+			stamp, err := ParseContractTime(raw)
+			if err != nil || len(raw) <= len(time.DateOnly) {
+				return nil, fmt.Errorf("%s must be an ISO 8601 timestamp", field)
+			}
+			if field == "startDateTime" {
+				start = stamp
+			} else {
+				end = stamp
+			}
+			data[field] = raw
+		case "billingCodeID", "contractID":
+			if internal {
+				return nil, fmt.Errorf("%s is not allowed for internal time", field)
+			}
+			if field == "billingCodeID" {
+				data[field] = v
+			}
+		case "isNonBillable", "showOnInvoice":
+			// Ticket billing defaults are inherited. Internal flags are enforced below.
+		default:
+			return nil, fmt.Errorf("unsupported time entry argument. Use ticketID or internalBillingCodeID as the only target")
 		}
+	}
+	if data["startDateTime"] != nil && data["endDateTime"] != nil && !start.Before(end) {
+		return nil, fmt.Errorf("startDateTime must precede endDateTime")
 	}
 	if ticket {
-		if v, ok := args["billingCodeID"]; ok {
-			data["billingCodeID"] = v
-		}
 		return data, nil
-	}
-	for _, field := range []string{"billingCodeID", "contractID"} {
-		if _, ok := args[field]; ok {
-			return nil, fmt.Errorf("%s is not allowed for internal time", field)
-		}
 	}
 	for field, required := range map[string]bool{"isNonBillable": true, "showOnInvoice": false} {
 		if v, ok := args[field]; ok && v != required {
