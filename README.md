@@ -7,13 +7,13 @@
 
 Go monorepo for Logiphys MCP (Model Context Protocol) servers. Provides Claude with structured access to IT service management, security, backup, and documentation platforms used at [Logiphys Datensysteme GmbH](https://logiphys.de).
 
-**275 tools** across **11 MCP servers**, built as single-binary deployments. Six read tools require an explicit opt-in.
+**276 tools** across **11 MCP servers**, built as single-binary deployments. Six read tools require an explicit opt-in.
 
 ## Servers
 
 | Server | Platform | Tools | Description |
 |--------|----------|------:|-------------|
-| `autotask-mcp` | [Autotask PSA](https://www.datto.com/products/autotask-psa) | 84 | Tickets, companies, contacts, projects, billing, time entries, service calls, quotes, invoices, opt-in contract service lines |
+| `autotask-mcp` | [Autotask PSA](https://www.datto.com/products/autotask-psa) | 85 | Tickets, companies, contacts, projects, billing, time entries, service calls, quotes, invoices, opt-in contract service lines |
 | `autotask-contracts-mcp` | Autotask PSA | 2 | Monthly contract service and bundle quantities (read-only) |
 | `datto-rmm-mcp` | [Datto RMM](https://www.datto.com/products/rmm) | 56 | Remote monitoring & management — devices, sites, alerts, jobs, audit, variables, opt-in patch inventory |
 | `itglue-mcp` | [IT Glue](https://www.itglue.com) | 35 | IT documentation — organizations, configurations, passwords, contacts, domains, expirations |

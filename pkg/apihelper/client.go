@@ -88,6 +88,13 @@ func (c *Client) Post(ctx context.Context, path string, body any) ([]byte, error
 	return c.doWithBody(ctx, http.MethodPost, path, body)
 }
 
+// PostOnce disables retries for a non-idempotent create.
+func (c *Client) PostOnce(ctx context.Context, path string, body any) ([]byte, error) {
+	once := *c
+	once.retries = 0
+	return once.Post(ctx, path, body)
+}
+
 func (c *Client) Patch(ctx context.Context, path string, body any) ([]byte, error) {
 	return c.doWithBody(ctx, http.MethodPatch, path, body)
 }

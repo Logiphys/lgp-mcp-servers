@@ -241,7 +241,7 @@ func TestCreateToolsReturnItemID(t *testing.T) {
 		t.Fatalf("expected at least 19 create tools, found %d", len(createTools))
 	}
 
-	// Generic arguments that satisfy the required parameters of all create tools.
+	// Generic arguments for create tools without mutually exclusive targets.
 	args := map[string]any{
 		"companyID": 1, "companyId": 1, "ticketId": 9, "ticketID": 9, "projectId": 2, "projectID": 2,
 		"quoteId": 3, "quoteID": 3, "serviceCallID": 4, "serviceCallTicketID": 5, "expenseReportID": 6,
@@ -266,7 +266,11 @@ func TestCreateToolsReturnItemID(t *testing.T) {
 
 	for _, name := range createTools {
 		t.Run(name, func(t *testing.T) {
-			res := callTool(t, srv, name, args, nil)
+			input := args
+			if name == "create_time_entry" {
+				input = map[string]any{"ticketID": 9, "resourceID": 7, "dateWorked": "2026-01-01", "hoursWorked": 1}
+			}
+			res := callTool(t, srv, name, input, nil)
 			text := resultText(t, res)
 			if res.IsError {
 				t.Fatalf("tool returned error: %s", text)
