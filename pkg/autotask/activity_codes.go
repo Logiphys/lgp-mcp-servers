@@ -19,6 +19,7 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 		return nil, unavailable
 	}
 	types := make(map[float64]string)
+	recognized := false
 	for _, field := range fields {
 		if field["name"] != "billingCodeType" || field["isPickList"] != true {
 			continue
@@ -40,23 +41,27 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 			if !ok || strings.TrimSpace(label) == "" {
 				return nil, unavailable
 			}
-			types[key] = ""
-			if active {
-				switch label {
-				case "InternalActivity", "Internal Activity":
-					types[key] = "InternalActivity"
-				case "GeneralActivity", "General Activity":
-					types[key] = "GeneralActivity"
-				}
+			switch label {
+			case "InternalActivity", "Internal Activity":
+				label = "InternalActivity"
+			case "GeneralActivity", "General Activity":
+				label = "GeneralActivity"
+			default:
+				label = ""
 			}
+			if label != "" {
+				recognized = true
+			}
+			if !active {
+				label = ""
+			}
+			types[key] = label
 		}
 	}
-	for _, label := range types {
-		if label != "" {
-			return types, nil
-		}
+	if !recognized {
+		return nil, unavailable
 	}
-	return nil, unavailable
+	return types, nil
 }
 
 func (c *Client) listActivityCodes(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {

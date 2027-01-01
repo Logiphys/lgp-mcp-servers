@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -359,6 +361,9 @@ func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Log
 	_ = server.ToolHandlerFunc(nil)
 }
 
+// time.Parse also accepts single-digit hours and normalizes offsets such as +01:60.
+var timeEntryTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])?$`)
+
 func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
 	args := req.GetArguments()
 	_, ticket := args["ticketID"]
@@ -366,38 +371,42 @@ func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
 	if ticket == internal {
 		return nil, fmt.Errorf("provide exactly one of ticketID or internalBillingCodeID")
 	}
-	target := "ticketID"
-	if internal {
-		target = "internalBillingCodeID"
+	if _, ok := args["resourceID"]; !ok {
+		return nil, fmt.Errorf("resourceID is required")
 	}
-	data := make(map[string]any)
-	for _, field := range []string{target, "resourceID"} {
-		id, err := mcputil.IntArgument(args, field, 0, 1, int(math.Min(math.MaxInt, (1<<53)-1)))
-		if err != nil || id == 0 {
-			return nil, fmt.Errorf("%s must be a positive integer", field)
-		}
-		data[field] = id
-	}
-	if _, err := ParseContractTime(args["dateWorked"]); err != nil {
+	date, _ := args["dateWorked"].(string)
+	if _, err := ParseContractTime(date); err != nil || (len(date) != len(time.DateOnly) && !timeEntryTimestamp.MatchString(date)) {
 		return nil, fmt.Errorf("dateWorked must be a valid date")
 	}
 	hours := req.GetFloat("hoursWorked", 0)
 	if _, str := args["hoursWorked"].(string); str || !(hours > 0 && hours <= 24) {
 		return nil, fmt.Errorf("hoursWorked must be a number greater than 0 and at most 24")
 	}
-	data["dateWorked"] = args["dateWorked"]
-	data["hoursWorked"] = hours
+	data := map[string]any{"dateWorked": date, "hoursWorked": hours}
 	var start, end time.Time
 	for field, v := range args {
 		switch field {
-		case target, "resourceID", "dateWorked", "hoursWorked", "autotask_resource_id":
+		case "dateWorked", "hoursWorked", "autotask_resource_id":
 			// Only the trusted actor in the request metadata can attribute the write.
-		case "summaryNotes", "internalNotes", "roleID":
-			data[field] = v
+		case "resourceID", "ticketID", "internalBillingCodeID", "roleID", "billingCodeID":
+			if internal && field == "billingCodeID" {
+				return nil, fmt.Errorf("billingCodeID is not allowed for internal time")
+			}
+			id, err := mcputil.IntArgument(args, field, 0, 1, int(math.Min(math.MaxInt, (1<<53)-1)))
+			if err != nil {
+				return nil, err
+			}
+			data[field] = id
+		case "summaryNotes", "internalNotes":
+			notes, ok := v.(string)
+			if !ok || utf8.RuneCountInString(notes) > 32000 {
+				return nil, fmt.Errorf("%s must be a string of at most 32000 characters", field)
+			}
+			data[field] = notes
 		case "startDateTime", "endDateTime":
 			raw, _ := v.(string)
 			stamp, err := ParseContractTime(raw)
-			if err != nil || len(raw) <= len(time.DateOnly) {
+			if err != nil || !timeEntryTimestamp.MatchString(raw) {
 				return nil, fmt.Errorf("%s must be an ISO 8601 timestamp", field)
 			}
 			if field == "startDateTime" {
@@ -406,12 +415,9 @@ func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
 				end = stamp
 			}
 			data[field] = raw
-		case "billingCodeID", "contractID":
+		case "contractID":
 			if internal {
-				return nil, fmt.Errorf("%s is not allowed for internal time", field)
-			}
-			if field == "billingCodeID" {
-				data[field] = v
+				return nil, fmt.Errorf("contractID is not allowed for internal time")
 			}
 		case "isNonBillable", "showOnInvoice":
 			// Ticket billing defaults are inherited. Internal flags are enforced below.
