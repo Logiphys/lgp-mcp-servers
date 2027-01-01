@@ -1,0 +1,1 @@
+List active InternalActivity and GeneralActivity codes for create_time_entry

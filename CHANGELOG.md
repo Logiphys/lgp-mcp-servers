@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Autotask `list_activity_codes` lists active internal and general activity codes. `create_time_entry` accepts either a ticket or a verified, non-billable internal activity (#33).
 - Autotask `search_invoices` supports date filters and newest-first ordering. `get_invoice_file` retrieves PDF or Autotask XML exports (#12).
 - Shepherd worktree bootstrap, a Go stdio server generator, a protocol smoke test and local checks mirroring CI.
 - Shared Git version metadata in PR artifacts and release tag validation against the changelog.

@@ -60,7 +60,7 @@ var ToolCategories = map[string][]string{
 	"projects":           {"search_projects", "create_project", "search_tasks", "create_task", "list_phases", "create_phase"},
 	"project_notes":      {"get_project_note", "search_project_notes", "create_project_note"},
 	"company_notes":      {"get_company_note", "search_company_notes", "create_company_note"},
-	"time_billing":       {"create_time_entry", "search_time_entries", "search_billing_items", "get_billing_item", "search_billing_item_approval_levels"},
+	"time_billing":       {"list_activity_codes", "create_time_entry", "search_time_entries", "search_billing_items", "get_billing_item", "search_billing_item_approval_levels"},
 	"expenses":           {"get_expense_report", "search_expense_reports", "create_expense_report", "create_expense_item"},
 	"financial":          {"get_quote", "search_quotes", "create_quote", "get_quote_item", "search_quote_items", "create_quote_item", "update_quote_item", "delete_quote_item", "get_opportunity", "search_opportunities", "create_opportunity", "search_invoices", "get_invoice_file", "search_contracts"},
 	"resources":          {"search_resources"},
@@ -107,6 +107,7 @@ func RouteIntent(intent string) map[string]any {
 		{[]string{"task", "new"}, "create", "create_task", "Create a new task"},
 		{[]string{"task"}, "search", "search_tasks", "Search tasks"},
 
+		{[]string{"activity", "code"}, "list", "list_activity_codes", "List active codes for internal time"},
 		{[]string{"time", "entry"}, "time", "create_time_entry", "Create a time entry"},
 		{[]string{"time"}, "search", "search_time_entries", "Search time entries"},
 

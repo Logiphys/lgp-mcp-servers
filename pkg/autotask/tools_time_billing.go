@@ -2,61 +2,68 @@ package autotask
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"log/slog"
+	"math"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/Logiphys/lgp-mcp-servers/pkg/mcputil"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
 
+//go:embed locales/en/list_activity_codes.txt
+var listActivityCodesDescription string
+
+//go:embed locales/en/create_time_entry.txt
+var createTimeEntryDescription string
+
 func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Logger) {
 	// === TIME ENTRIES ===
+
+	addTool(srv,
+		mcp.NewTool("list_activity_codes",
+			mcp.WithDescription(strings.TrimSpace(listActivityCodesDescription)),
+			mcp.WithReadOnlyHintAnnotation(true),
+		), client.listActivityCodes,
+	)
 
 	// autotask_create_time_entry
 	addTool(srv,
 		mcp.NewTool("create_time_entry",
-			mcp.WithDescription("Create a new time entry in Autotask"),
-			mcp.WithNumber("ticketID", mcp.Description("Ticket ID to log time against"), mcp.Required()),
+			mcp.WithDescription(strings.TrimSpace(createTimeEntryDescription)),
+			mcp.WithNumber("ticketID", mcp.Description("Ticket ID to log time against"), mcp.Min(1), mcp.MultipleOf(1)),
+			mcp.WithNumber("internalBillingCodeID", mcp.Description("Active code ID from list_activity_codes"), mcp.Min(1), mcp.MultipleOf(1)),
 			mcp.WithNumber("resourceID", mcp.Description("Resource (technician) ID"), mcp.Required()),
 			mcp.WithString("dateWorked", mcp.Description("Date worked (YYYY-MM-DD)"), mcp.Required()),
 			mcp.WithNumber("hoursWorked", mcp.Description("Number of hours worked"), mcp.Required()),
 			mcp.WithString("summaryNotes", mcp.Description("Summary notes visible to customer")),
 			mcp.WithString("internalNotes", mcp.Description("Internal notes not visible to customer")),
 			mcp.WithNumber("roleID", mcp.Description("Role ID for this time entry")),
-			mcp.WithNumber("billingCodeID", mcp.Description("Billing code ID")),
+			mcp.WithNumber("billingCodeID", mcp.Description("Ticket billing code ID")),
 			mcp.WithString("startDateTime", mcp.Description("Start date/time (ISO 8601)")),
 			mcp.WithString("endDateTime", mcp.Description("End date/time (ISO 8601)")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			data := map[string]any{
-				"ticketID":    req.GetInt("ticketID", 0),
-				"resourceID":  req.GetInt("resourceID", 0),
-				"dateWorked":  req.GetString("dateWorked", ""),
-				"hoursWorked": req.GetFloat("hoursWorked", 0),
+			data, err := timeEntryData(req)
+			if err != nil {
+				return mcputil.ErrorResult(err), nil
 			}
-			args := req.GetArguments()
-			if v, ok := args["summaryNotes"]; ok {
-				data["summaryNotes"] = v
-			}
-			if v, ok := args["internalNotes"]; ok {
-				data["internalNotes"] = v
-			}
-			if v, ok := args["roleID"]; ok {
-				data["roleID"] = v
-			}
-			if v, ok := args["billingCodeID"]; ok {
-				data["billingCodeID"] = v
-			}
-			if v, ok := args["startDateTime"]; ok {
-				data["startDateTime"] = v
-			}
-			if v, ok := args["endDateTime"]; ok {
-				data["endDateTime"] = v
+			if codeID, internal := data["internalBillingCodeID"].(int); internal {
+				if err := client.verifyActivityCode(ctx, codeID); err != nil {
+					return mcputil.ErrorResult(err), nil
+				}
 			}
 			id, err := client.Create(ctx, "TimeEntries", data)
 			if err != nil {
-				return mcputil.ErrorResult(err), nil
+				if strings.HasPrefix(err.Error(), "HTTP 4") {
+					return mcputil.ErrorResult(fmt.Errorf("time entry rejected by Autotask. Check the entry and permissions")), nil
+				}
+				return mcputil.ErrorResult(fmt.Errorf("time entry creation unconfirmed by Autotask. Check time entries before retrying")), nil
 			}
 			return mcputil.TextResult(FormatCreateResult("TimeEntry", id)), nil
 		},
@@ -352,4 +359,83 @@ func registerTimeBillingTools(srv *server.MCPServer, client *Client, _ *slog.Log
 	)
 
 	_ = server.ToolHandlerFunc(nil)
+}
+
+// time.Parse also accepts single-digit hours and normalizes offsets such as +01:60.
+var timeEntryTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])?$`)
+
+func timeEntryData(req mcp.CallToolRequest) (map[string]any, error) {
+	args := req.GetArguments()
+	_, ticket := args["ticketID"]
+	_, internal := args["internalBillingCodeID"]
+	if ticket == internal {
+		return nil, fmt.Errorf("provide exactly one of ticketID or internalBillingCodeID")
+	}
+	if _, ok := args["resourceID"]; !ok {
+		return nil, fmt.Errorf("resourceID is required")
+	}
+	date, _ := args["dateWorked"].(string)
+	if _, err := ParseContractTime(date); err != nil || (len(date) != len(time.DateOnly) && !timeEntryTimestamp.MatchString(date)) {
+		return nil, fmt.Errorf("dateWorked must be a valid date")
+	}
+	hours := req.GetFloat("hoursWorked", 0)
+	if _, str := args["hoursWorked"].(string); str || !(hours > 0 && hours <= 24) {
+		return nil, fmt.Errorf("hoursWorked must be a number greater than 0 and at most 24")
+	}
+	data := map[string]any{"dateWorked": date, "hoursWorked": hours}
+	var start, end time.Time
+	for field, v := range args {
+		switch field {
+		case "dateWorked", "hoursWorked", "autotask_resource_id":
+			// Only the trusted actor in the request metadata can attribute the write.
+		case "resourceID", "ticketID", "internalBillingCodeID", "roleID", "billingCodeID":
+			if internal && field == "billingCodeID" {
+				return nil, fmt.Errorf("billingCodeID is not allowed for internal time")
+			}
+			id, err := mcputil.IntArgument(args, field, 0, 1, int(math.Min(math.MaxInt, (1<<53)-1)))
+			if err != nil {
+				return nil, err
+			}
+			data[field] = id
+		case "summaryNotes", "internalNotes":
+			notes, ok := v.(string)
+			if !ok || utf8.RuneCountInString(notes) > 32000 {
+				return nil, fmt.Errorf("%s must be a string of at most 32000 characters", field)
+			}
+			data[field] = notes
+		case "startDateTime", "endDateTime":
+			raw, _ := v.(string)
+			stamp, err := ParseContractTime(raw)
+			if err != nil || !timeEntryTimestamp.MatchString(raw) {
+				return nil, fmt.Errorf("%s must be an ISO 8601 timestamp", field)
+			}
+			if field == "startDateTime" {
+				start = stamp
+			} else {
+				end = stamp
+			}
+			data[field] = raw
+		case "contractID":
+			if internal {
+				return nil, fmt.Errorf("contractID is not allowed for internal time")
+			}
+		case "isNonBillable", "showOnInvoice":
+			// Ticket billing defaults are inherited. Internal flags are enforced below.
+		default:
+			return nil, fmt.Errorf("unsupported time entry argument. Use ticketID or internalBillingCodeID as the only target")
+		}
+	}
+	if data["startDateTime"] != nil && data["endDateTime"] != nil && !start.Before(end) {
+		return nil, fmt.Errorf("startDateTime must precede endDateTime")
+	}
+	if ticket {
+		return data, nil
+	}
+	for field, required := range map[string]bool{"isNonBillable": true, "showOnInvoice": false} {
+		if v, ok := args[field]; ok && v != required {
+			return nil, fmt.Errorf("%s must be %t for internal time", field, required)
+		}
+		data[field] = required
+	}
+	return data, nil
 }
