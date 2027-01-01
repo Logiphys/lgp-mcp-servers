@@ -44,3 +44,7 @@ Thumbs.db
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+
+# shepherd:ignore:start
+.shepherd-*
+# shepherd:ignore:end
