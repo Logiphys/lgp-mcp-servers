@@ -19,7 +19,7 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 		return nil, unavailable
 	}
 	types := make(map[float64]string)
-	recognized := false
+	activityStatus := make(map[string]bool)
 	for _, field := range fields {
 		if field["name"] != "billingCodeType" || field["isPickList"] != true {
 			continue
@@ -38,7 +38,8 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 			}
 			active, ok := entry["isActive"].(bool)
 			label, _ := entry["label"].(string)
-			if !ok || strings.TrimSpace(label) == "" {
+			label = strings.TrimSpace(label)
+			if !ok || label == "" {
 				return nil, unavailable
 			}
 			switch label {
@@ -50,7 +51,10 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 				label = ""
 			}
 			if label != "" {
-				recognized = true
+				if _, duplicate := activityStatus[label]; duplicate {
+					return nil, unavailable
+				}
+				activityStatus[label] = active
 			}
 			if !active {
 				label = ""
@@ -58,10 +62,13 @@ func (c *Client) activityTypes(ctx context.Context) (map[float64]string, error) 
 			types[key] = label
 		}
 	}
-	if !recognized {
-		return nil, unavailable
+	// With no active type, only two explicit inactive statuses establish an empty catalog.
+	internal, hasInternal := activityStatus["InternalActivity"]
+	general, hasGeneral := activityStatus["GeneralActivity"]
+	if internal || general || (hasInternal && hasGeneral) {
+		return types, nil
 	}
-	return types, nil
+	return nil, unavailable
 }
 
 func (c *Client) listActivityCodes(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {

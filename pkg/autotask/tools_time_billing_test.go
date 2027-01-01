@@ -80,6 +80,10 @@ func TestListActivityCodes(t *testing.T) {
 			{"missing items", `{"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"unavailable", "", ""},
 			{"inactive types", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, `{"items":[]}`},
+			{"inactive and missing", `{"items":[],"pageDetails":{"nextPageUrl":null}}`, ""},
+			{"inactive and unrecognized", `{"items":[{"id":7,"name":"Admin","billingCodeType":31,"isActive":true}],"pageDetails":{"nextPageUrl":null}}`, ""},
+			{"inactive and padded", `{"items":[{"id":7,"name":"Admin","billingCodeType":31,"isActive":true}],"pageDetails":{"nextPageUrl":null}}`,
+				`{"items":[{"id":7,"name":"Admin","billingCodeType":"GeneralActivity"}]}`},
 			{"unrecognized types", `{"items":[],"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"missing status", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
 			{"invalid status", `{"items":[` + activeCode + `],"pageDetails":{"nextPageUrl":null}}`, ""},
@@ -94,6 +98,16 @@ func TestListActivityCodes(t *testing.T) {
 						switch tc.name {
 						case "inactive types":
 							fields = strings.Replace(fields, `"isActive":true`, `"isActive":false`, 2)
+						case "inactive and missing", "inactive and unrecognized", "inactive and padded":
+							fields = strings.Replace(fields, `"isActive":true`, `"isActive":false`, 1)
+							switch tc.name {
+							case "inactive and missing":
+								fields = strings.Replace(fields, `{"value":"31","label":"General Activity","isActive":true},`, "", 1)
+							case "inactive and unrecognized":
+								fields = strings.Replace(fields, "General Activity", "Other", 1)
+							case "inactive and padded":
+								fields = strings.Replace(fields, "General Activity", "General Activity ", 1)
+							}
 						case "unrecognized types":
 							fields = strings.ReplaceAll(fields, "Activity", "Other")
 						case "missing status":
